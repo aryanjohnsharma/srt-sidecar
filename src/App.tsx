@@ -606,7 +606,7 @@ function App({ onReady }: { onReady?: () => void }) {
                   <strong>SRT Sidecar</strong>
                   <span>now</span>
                 </div>
-                <p>{githubStars !== null ? `${githubStars} stars on GitHub · Tap to star it.` : 'Star the repo to support local-first tools.'}</p>
+                <p>{githubStars !== null ? `${githubStars} stars on GitHub` : 'Support local-first tools.'}</p>
               </div>
               <div className="macos-notif-actions">
                 <a className="macos-notif-cta" href="https://github.com/aryanjohnsharma/srt-sidecar" target="_blank" rel="noreferrer noopener" onClick={dismissStarPopup}>
@@ -624,7 +624,7 @@ function App({ onReady }: { onReady?: () => void }) {
                   <strong>Install SRT Sidecar</strong>
                   <span>now</span>
                 </div>
-                <p>Add to your desktop or home screen.</p>
+                <p>Add to your desktop or phone.</p>
               </div>
               <div className="macos-notif-actions">
                 <button type="button" className="macos-notif-cta" onClick={() => void installApp()}>

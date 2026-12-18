@@ -224,6 +224,10 @@ export default function BlurText({
     if (phase !== 'from') return undefined
     if (trigger === 'load') {
       if (!waitForEvent) { setPhase('in'); return undefined }
+      if (waitForEvent === 'sidecar-loader-complete' && document.documentElement.dataset.loaderComplete === 'true') {
+        setPhase('in')
+        return undefined
+      }
       const start = () => setPhase((current) => current === 'from' ? 'in' : current)
       window.addEventListener(waitForEvent, start, { once: true })
       return () => window.removeEventListener(waitForEvent, start)

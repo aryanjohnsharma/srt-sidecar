@@ -50,7 +50,10 @@ function Root() {
   }, [minimumElapsed, appReady, showSplash])
 
   useEffect(() => {
-    if (!showSplash) window.dispatchEvent(new Event('sidecar-loader-complete'))
+    if (!showSplash) {
+      document.documentElement.dataset.loaderComplete = 'true'
+      window.dispatchEvent(new Event('sidecar-loader-complete'))
+    }
   }, [showSplash])
 
   const handleAppReady = useCallback(() => {
