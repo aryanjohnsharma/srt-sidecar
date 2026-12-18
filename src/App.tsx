@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { getCalApi } from '@calcom/embed-react'
 import { AudioLines, ArrowDownToLine, ArrowLeft, Check, ChevronDown, CircleHelp, FileAudio2, FileText, Gauge, GitHub, Headphones, Instagram, LockKeyhole, Pause, Play, Plus, PortfolioIcon, RotateCcw, Settings2, Sparkles, Upload, Volume2, X, XBrand } from './components/pika-ui-icons'
 import Dither from './components/Dither'
 import BlurText from './components/BlurText'
 import GlideSelect from './components/GlideSelect'
 import { MoonIcon, SunsamaIcon } from './components/brand-icons'
+import { decodeAudioForWhisper, extractWaveformPeaks, WAVEFORM_BAR_COUNT } from './lib/audio'
 import { buildCues, formatTimestamp, serializeSrt, validateCues, type Settings, type Word } from './lib/srt'
 import { clearProjects, deleteProject, listProjects, saveProject, type SavedProject } from './lib/projects'
 import { MetalButton } from './components/metal-button'
@@ -49,9 +49,15 @@ function App({ onReady }: { onReady?: () => void }) {
   const [storageMessage, setStorageMessage] = useState('')
   const [audioMissing, setAudioMissing] = useState(false)
   const [reselectAudio, setReselectAudio] = useState(false)
+  const [waveformPeaks, setWaveformPeaks] = useState<number[]>([])
+  const [undoStack, setUndoStack] = useState<Word[][]>([])
+  const [redoStack, setRedoStack] = useState<Word[][]>([])
+  const [editingWordId, setEditingWordId] = useState<string | null>(null)
+  const [editingWordText, setEditingWordText] = useState('')
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null)
   const [modelCacheStatus, setModelCacheStatus] = useState('Checking')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => window.localStorage.getItem('srt-sidecar-theme') === 'dark' ? 'dark' : 'light')
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [githubStars, setGithubStars] = useState<number | null>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
   const workerRef = useRef<Worker | null>(null)
@@ -59,12 +65,15 @@ function App({ onReady }: { onReady?: () => void }) {
   const transcriptionStartedAtRef = useRef(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const projectsRef = useRef(projects)
+  const calLoadedRef = useRef(false)
   const cues = useMemo(() => buildCues(words, settings), [words, settings])
   const cueIssues = useMemo(() => validateCues(cues, settings), [cues, settings])
+  const hasCueErrors = useMemo(() => cueIssues.some((issue) => issue.severity === 'error'), [cueIssues])
   const audioUrl = useMemo(() => file ? URL.createObjectURL(file) : '', [file])
   const editorSourceName = file?.name || projects.find((project) => project.id === currentProjectId)?.sourceName
   const editorFileName = (editorSourceName || projectName || 'Untitled project').replace(/\.[^.]+$/, '')
-  const reducedMotion = false
+  const fallbackWaveform = useMemo(() => Array.from({ length: WAVEFORM_BAR_COUNT }, (_, i) => 18 + Math.abs(Math.sin(i * 8.12) * Math.cos(i * 0.31)) * 71), [])
+  const displayWaveform = waveformPeaks.length === WAVEFORM_BAR_COUNT ? waveformPeaks : fallbackWaveform
 
   const switchTheme = (event: MouseEvent<HTMLButtonElement>) => {
     const nextTheme = theme === 'light' ? 'dark' : 'light'
@@ -106,7 +115,13 @@ function App({ onReady }: { onReady?: () => void }) {
   }
 
   useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl) }, [audioUrl])
-  useEffect(() => () => workerRef.current?.terminate(), [])
+  useEffect(() => () => { workerRef.current?.terminate(); workerRef.current = null }, [])
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches)
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
   useEffect(() => {
     if (phase !== 'transcribing' || !transcriptionStartedAtRef.current) return
     const updateElapsed = () => setElapsedSeconds(Math.floor((Date.now() - transcriptionStartedAtRef.current) / 1000))
@@ -139,14 +154,19 @@ function App({ onReady }: { onReady?: () => void }) {
       .catch(() => {})
     return () => { cancelled = true }
   }, [])
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
+  const openCalBooking = async () => {
+    if (!calLoadedRef.current) {
+      calLoadedRef.current = true
+      const { getCalApi } = await import('@calcom/embed-react')
       const cal = await getCalApi({ namespace: 'srt-sidecar-chat' })
-      if (!cancelled) cal('ui', { hideEventTypeDetails: false, layout: 'month_view' })
-    })()
-    return () => { cancelled = true }
-  }, [])
+      cal('ui', { hideEventTypeDetails: false, layout: 'month_view' })
+      cal('modal', { calLink: 'aryan-sharma-amw1me/srt-sidecar-chat', config: { layout: 'month_view', useSlotsViewOnSmallScreen: 'true' } })
+      return
+    }
+    const { getCalApi } = await import('@calcom/embed-react')
+    const cal = await getCalApi({ namespace: 'srt-sidecar-chat' })
+    cal('modal', { calLink: 'aryan-sharma-amw1me/srt-sidecar-chat', config: { layout: 'month_view', useSlotsViewOnSmallScreen: 'true' } })
+  }
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
@@ -191,6 +211,10 @@ function App({ onReady }: { onReady?: () => void }) {
     setTranscriptionNotice('')
     setFile(next)
     setWords([])
+    setUndoStack([])
+    setRedoStack([])
+    setEditingWordId(null)
+    setWaveformPeaks([])
     setDuration(0)
     setCurrentTime(0)
     setPlaying(false)
@@ -204,24 +228,34 @@ function App({ onReady }: { onReady?: () => void }) {
   const handleFileChange = (next: File | undefined) => {
     if (!next) return
     if (reselectAudio) {
-      if (next.name !== projectsRef.current.find((project) => project.id === currentProjectId)?.sourceName) {
-        setError('Choose the original audio file to reconnect playback for this project. Your transcript is unchanged.')
+      if (!next.type.startsWith('audio/') && !/\.(wav|mp3|m4a|aac|ogg|flac|webm)$/i.test(next.name)) {
+        setError('Choose a supported audio file such as WAV, MP3, M4A, or AAC to reconnect playback.')
         return
       }
+      const expectedName = projectsRef.current.find((project) => project.id === currentProjectId)?.sourceName
       setFile(next)
       setAudioMissing(false)
       setReselectAudio(false)
       setError('')
+      setTranscriptionNotice(expectedName && next.name !== expectedName ? `Reconnected “${next.name}”. Original project audio was “${expectedName}”—check timing before export.` : '')
+      void extractWaveformPeaks(next).then((result) => {
+        if (!result) return
+        setDuration(result.duration)
+        setWaveformPeaks(result.peaks)
+      })
       return
     }
     acceptFile(next)
   }
 
   const openProject = (project: SavedProject) => {
-    workerRef.current?.terminate()
-    workerRef.current = null
+    jobSequenceRef.current += 1
     setFile(null)
     setWords(project.words)
+    setUndoStack([])
+    setRedoStack([])
+    setEditingWordId(null)
+    setWaveformPeaks([])
     const savedSettings = project.settings as Partial<Settings>
     setSettings({ maxWords: savedSettings.maxWords ?? 1, maxDuration: savedSettings.maxDuration ?? null, maxChars: savedSettings.maxChars ?? null, sentenceAware: savedSettings.sentenceAware ?? false, preservePauses: savedSettings.preservePauses ?? true })
     setDuration(project.duration)
@@ -306,34 +340,13 @@ function App({ onReady }: { onReady?: () => void }) {
     setElapsedSeconds(0)
     setTranscriptionNotice('')
     transcriptionStartedAtRef.current = Date.now()
-    let audioContext: AudioContext | null = null
     try {
-      const AudioContextConstructor = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (!AudioContextConstructor) throw new Error('This browser cannot decode audio locally. Try a current version of Chrome or Edge, or export WAV/MP3 from your editor.')
-      audioContext = new AudioContextConstructor()
-      const buffer = await audioContext.decodeAudioData(await file.arrayBuffer())
-      if (jobSequenceRef.current !== jobId) { await audioContext.close(); return }
-      await audioContext.close()
-      audioContext = null
-      if (buffer.duration > 30 * 60) throw new Error('This audio is longer than the current 30-minute browser limit. Export a shorter audio section and try again.')
-      setDuration(buffer.duration)
-      const targetRate = 16_000
-      const length = Math.ceil(buffer.duration * targetRate)
-      const mono = new Float32Array(length)
-      const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i))
-      for (let i = 0; i < length; i++) {
-        const sourcePos = i * buffer.sampleRate / targetRate
-        const left = Math.floor(sourcePos)
-        const fraction = sourcePos - left
-        let sample = 0
-        for (const channel of channels) {
-          const a = channel[left] ?? 0
-          const b = channel[Math.min(left + 1, channel.length - 1)] ?? a
-          sample += a + (b - a) * fraction
-        }
-        mono[i] = sample / channels.length
-      }
-      const worker = new Worker(new URL('./workers/transcription.worker.ts', import.meta.url), { type: 'module' })
+      const decoded = await decodeAudioForWhisper(file, () => jobSequenceRef.current !== jobId)
+      if (!decoded || jobSequenceRef.current !== jobId) return
+      setDuration(decoded.duration)
+      setWaveformPeaks(decoded.peaks)
+      const { mono } = decoded
+      const worker = workerRef.current ?? new Worker(new URL('./workers/transcription.worker.ts', import.meta.url), { type: 'module' })
       workerRef.current = worker
       worker.onerror = () => {
         if (jobSequenceRef.current !== jobId) return
@@ -355,12 +368,25 @@ function App({ onReady }: { onReady?: () => void }) {
           }
         }
         if (data.type === 'activity') setActivityCount(Number(data.generatedTokens) || 0)
-        if (data.type === 'complete') { setWords(data.words as Word[]); setTranscriptionNotice(typeof data.warning === 'string' ? data.warning : ''); transitionPhase('review'); setModelCacheStatus('Cached'); worker.terminate(); workerRef.current = null }
-        if (data.type === 'error') { setError(data.message); setModelCacheStatus('Error'); transitionPhase('upload'); worker.terminate(); workerRef.current = null }
+        if (data.type === 'complete') {
+          setWords(data.words as Word[])
+          setUndoStack([])
+          setRedoStack([])
+          setEditingWordId(null)
+          setTranscriptionNotice(typeof data.warning === 'string' ? data.warning : '')
+          transitionPhase('review')
+          setModelCacheStatus('Cached')
+        }
+        if (data.type === 'error') {
+          setError(data.message)
+          setModelCacheStatus('Error')
+          transitionPhase('upload')
+          worker.terminate()
+          workerRef.current = null
+        }
       }
       worker.postMessage({ type: 'transcribe', audio: mono, language }, [mono.buffer])
     } catch (err) {
-      if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => undefined)
       if (jobSequenceRef.current !== jobId) return
       const detail = err instanceof Error ? err.message : ''
       setError(/decode|audio data|unsupported|corrupt/i.test(detail)
@@ -376,6 +402,10 @@ function App({ onReady }: { onReady?: () => void }) {
     setFile(null)
     setDuration(7.3)
     setWords(demoWords)
+    setUndoStack([])
+    setRedoStack([])
+    setEditingWordId(null)
+    setWaveformPeaks([])
     setCurrentProjectId('')
     setProjectName('')
     setAudioMissing(false)
@@ -411,19 +441,72 @@ function App({ onReady }: { onReady?: () => void }) {
     return { ...previous, [key]: key === 'maxWords' ? Math.min(20, Math.max(1, value)) : Math.max(key === 'maxChars' ? 1 : 0.1, value) }
   })
 
+  const updateWords = useCallback((updater: (current: Word[]) => Word[]) => {
+    setWords((current) => {
+      const next = updater(current)
+      if (next === current) return current
+      setUndoStack((stack) => [...stack.slice(-39), current])
+      setRedoStack([])
+      return next
+    })
+  }, [])
+
+  const undoWords = useCallback(() => {
+    if (!undoStack.length) return
+    const previous = undoStack[undoStack.length - 1]
+    setUndoStack((stack) => stack.slice(0, -1))
+    setRedoStack((redo) => [...redo, words])
+    setWords(previous)
+    setEditingWordId(null)
+  }, [undoStack, words])
+
+  const redoWords = useCallback(() => {
+    if (!redoStack.length) return
+    const next = redoStack[redoStack.length - 1]
+    setRedoStack((redo) => redo.slice(0, -1))
+    setUndoStack((stack) => [...stack, words])
+    setWords(next)
+    setEditingWordId(null)
+  }, [redoStack, words])
+
   const adjustCueTime = (cueIndex: number, edge: 'start' | 'end', raw: string) => {
     if (raw === '') return
     const value = Number(raw)
     const cue = cues[cueIndex]
     if (!cue || !Number.isFinite(value) || value < 0) return
-    const wordId = edge === 'start'
-      ? words.find((word) => word.start === cue.start)?.id
-      : [...words].reverse().find((word) => word.end === cue.end)?.id
+    const wordId = edge === 'start' ? cue.startWordId : cue.endWordId
     if (!wordId) return
-    setWords((current) => current.map((word) => word.id === wordId ? { ...word, [edge]: value } : word))
+    updateWords((current) => current.map((word) => word.id === wordId ? { ...word, [edge]: value } : word))
   }
 
-  const mergeNextWord = (id: string) => setWords((current) => {
+  const startEditingWord = (word: Word) => {
+    setEditingWordId(word.id)
+    setEditingWordText(word.text)
+    setError('')
+  }
+
+  const commitWordEdit = (id: string) => {
+    const trimmed = editingWordText.trim()
+    if (!trimmed) {
+      setError('Word text cannot be empty. Use Delete to remove a word.')
+      return
+    }
+    if (/\s/.test(trimmed)) {
+      setError('Keep one timed word in each token. Add a token separately, then adjust its timing before export.')
+      return
+    }
+    setError('')
+    updateWords((current) => current.map((item) => item.id === id ? (item.text === trimmed ? item : { ...item, text: trimmed }) : item))
+    setEditingWordId(null)
+  }
+
+  const deleteWord = (id: string) => {
+    setError('')
+    if (editingWordId === id) setEditingWordId(null)
+    updateWords((current) => current.filter((word) => word.id !== id))
+  }
+
+  const mergeNextWord = (id: string) => updateWords((current) => {
     const index = current.findIndex((word) => word.id === id)
     if (index < 0 || index >= current.length - 1) return current
     const first = current[index]
@@ -433,6 +516,28 @@ function App({ onReady }: { onReady?: () => void }) {
     const merged = { ...first, text: `${first.text.trim()}${needsSpace ? ' ' : ''}${nextText}`, end: next.end }
     return current.filter((_, itemIndex) => itemIndex !== index + 1).map((word) => word.id === id ? merged : word)
   })
+
+  useEffect(() => {
+    if (phase !== 'review') return
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName
+      const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable)
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !isEditable) {
+        event.preventDefault()
+        if (event.shiftKey) redoWords()
+        else undoWords()
+        return
+      }
+      if (event.code === 'Space' && !isEditable && tag !== 'BUTTON' && tag !== 'A' && file && audioRef.current) {
+        event.preventDefault()
+        if (audioRef.current.paused) void audioRef.current.play()
+        else audioRef.current.pause()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [phase, file, undoWords, redoWords])
 
   useEffect(() => {
     const cueIndex = cues.findIndex((cue) => currentTime >= cue.start && currentTime <= cue.end)
@@ -513,14 +618,14 @@ function App({ onReady }: { onReady?: () => void }) {
               <div className="audio-card">
                 {file && <audio ref={audioRef} src={audioUrl} onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)} onDurationChange={(e) => setDuration(e.currentTarget.duration)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />}
                 <button className="play-button" aria-label={playing ? 'Pause audio' : 'Play audio'} onClick={() => { if (!file) return; if (playing) audioRef.current?.pause(); else void audioRef.current?.play() }} disabled={!file}><span key={playing ? 'pause' : 'play'} className="icon-swap">{playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}</span></button>
-                <div className="audio-info"><div className="audio-file-name"><strong>{file?.name ?? 'A little inspiration.wav'}</strong><span>{file ? 'YOUR AUDIO' : 'SAMPLE PROJECT'}</span></div><div className="waveform" role="slider" aria-label="Seek audio" aria-valuemin={0} aria-valuemax={duration || 7.3} aria-valuenow={currentTime} tabIndex={file ? 0 : -1} onKeyDown={(event) => { if (!duration) return; if (event.key === 'ArrowLeft') { event.preventDefault(); seek(Math.max(0, currentTime - 1)) } if (event.key === 'ArrowRight') { event.preventDefault(); seek(Math.min(duration, currentTime + 1)) } if (event.key === 'Home') { event.preventDefault(); seek(0) } if (event.key === 'End') { event.preventDefault(); seek(duration) } }} onClick={(e) => { if (duration && audioRef.current) { const rect = e.currentTarget.getBoundingClientRect(); seek((e.clientX - rect.left) / rect.width * duration) } }}><div className="wave-progress" style={{ width: `${duration ? currentTime / duration * 100 : currentTime / 7.3 * 100}%` }} />{Array.from({ length: 66 }, (_, i) => <i key={i} style={{ height: `${18 + Math.abs(Math.sin(i * 8.12) * Math.cos(i * .31)) * 71}%` }} />)}</div><div className="audio-time"><span>{formatDuration(currentTime)}</span><span>{formatDuration(duration || 7.3)}</span></div></div>
+                <div className="audio-info"><div className="audio-file-name"><strong>{file?.name ?? 'A little inspiration.wav'}</strong><span>{file ? 'YOUR AUDIO' : 'SAMPLE PROJECT'}</span></div><div className="waveform" role="slider" aria-label="Seek audio" aria-valuemin={0} aria-valuemax={duration || 7.3} aria-valuenow={currentTime} tabIndex={file ? 0 : -1} onKeyDown={(event) => { if (!duration) return; if (event.key === 'ArrowLeft') { event.preventDefault(); seek(Math.max(0, currentTime - 1)) } if (event.key === 'ArrowRight') { event.preventDefault(); seek(Math.min(duration, currentTime + 1)) } if (event.key === 'Home') { event.preventDefault(); seek(0) } if (event.key === 'End') { event.preventDefault(); seek(duration) } }} onClick={(e) => { if (duration && audioRef.current) { const rect = e.currentTarget.getBoundingClientRect(); seek((e.clientX - rect.left) / rect.width * duration) } }}><div className="wave-progress" style={{ width: `${duration ? currentTime / duration * 100 : currentTime / 7.3 * 100}%` }} />{displayWaveform.map((height, i) => <i key={i} style={{ height: `${height}%` }} />)}</div><div className="audio-time"><span>{formatDuration(currentTime)}</span><span>{formatDuration(duration || 7.3)}</span></div></div>
                 <Volume2 className="volume-icon" size={16} />
               </div>
               {audioMissing && <div className="audio-missing" role="status"><span>Transcript restored. Choose the original audio file to enable playback.</span><button className="small-tool" onClick={() => { setReselectAudio(true); inputRef.current?.click() }}>Reconnect audio</button><input ref={inputRef} type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac" className="sr-only" onChange={(event) => { handleFileChange(event.target.files?.[0]); event.currentTarget.value = '' }} /></div>}
-              <div className="transcript-toolbar"><div><h3>Transcript</h3><span>{words.length} WORDS <i /> CLICK A WORD TO SEEK</span></div><button className="small-tool" onClick={() => { const end = words.at(-1)?.end ?? 0; setWords((current) => [...current, { id: `w-${Date.now()}`, text: 'word', start: end, end: end + .3 }]); setSelectedCueIndex(cues.length) }}><Plus size={14} /> Add word</button></div>
-              <div className="transcript-card"><div className="transcript-line" aria-label="Editable transcript">{words.map((word, index) => <span key={word.id} className={`word-chip ${currentTime >= word.start && currentTime <= word.end ? 'word-active' : ''}`}><button className="word-seek" onClick={() => seek(word.start)} title={`${formatTimestamp(word.start)} · click to play`}>{word.text}</button><button className="word-edit" aria-label={`Edit text for ${word.text}`} onClick={() => { const nextText = window.prompt('Edit this timed word', word.text); if (nextText === null) return; if (/\s/.test(nextText.trim())) { setError('Keep one timed word in each token. Add a token separately, then adjust its timing before export.'); return } setError(''); setWords((current) => current.map((item) => item.id === word.id ? { ...item, text: nextText } : item)) }}>Edit</button>{index < words.length - 1 && <button className="word-edit" aria-label={`Merge ${word.text} with the next word`} onClick={() => mergeNextWord(word.id)}>Merge</button>}</span>)}</div><div className="transcript-note"><span className="tiny-dot" /> Select a word to play, edit its text, or merge it with the next word. New words start after the last word; adjust timing before export.</div></div>
+              <div className="transcript-toolbar"><div><h3>Transcript</h3><span>{words.length} WORDS <i /> CLICK TO SEEK · SPACE TO PLAY</span></div><div className="transcript-toolbar-actions"><button className="small-tool" type="button" onClick={undoWords} disabled={!undoStack.length} title="Undo (Ctrl+Z)"><RotateCcw size={13} /> Undo</button><button className="small-tool" type="button" onClick={redoWords} disabled={!redoStack.length} title="Redo (Ctrl+Shift+Z)">Redo</button><button className="small-tool" type="button" onClick={() => { const end = words.at(-1)?.end ?? 0; updateWords((current) => [...current, { id: `w-${Date.now()}`, text: 'word', start: end, end: end + .3 }]); setSelectedCueIndex(cues.length) }}><Plus size={14} /> Add word</button></div></div>
+              <div className="transcript-card"><div className="transcript-line" aria-label="Editable transcript">{words.map((word, index) => <span key={word.id} className={`word-chip ${currentTime >= word.start && currentTime <= word.end ? 'word-active' : ''}`}>{editingWordId === word.id ? <form className="word-inline-form" onSubmit={(e) => { e.preventDefault(); commitWordEdit(word.id) }}><input className="word-inline-input" type="text" value={editingWordText} autoFocus aria-label="Edit timed word text" onChange={(e) => setEditingWordText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setEditingWordId(null); setError('') } }} onBlur={() => commitWordEdit(word.id)} /></form> : <><button type="button" className="word-seek" onClick={() => seek(word.start)} title={`${formatTimestamp(word.start)} · click to play`}>{word.text}</button><button type="button" className="word-edit" aria-label={`Edit text for ${word.text}`} onClick={() => startEditingWord(word)}>Edit</button>{index < words.length - 1 && <button type="button" className="word-edit" aria-label={`Merge ${word.text} with the next word`} onClick={() => mergeNextWord(word.id)}>Merge</button>}<button type="button" className="word-edit word-delete" aria-label={`Delete ${word.text}`} onClick={() => deleteWord(word.id)}>Del</button></>}</span>)}</div><div className="transcript-note"><span className="tiny-dot" /> Click a word to seek, edit it inline, merge, or delete. Press Ctrl+Z to undo.</div></div>
               <div className="cue-toolbar"><div><h3>Subtitle rhythm</h3><span>Preview updates as you shape it.</span></div><span className="cue-count"><span>{cues.length}</span> CUES</span></div>
-              <div className="cue-list">{cues.slice(0, 7).map((cue, i) => <button key={`${cue.index}-${cue.start}`} className={`cue-row ${activeCue === i ? 'cue-active' : ''}`} onClick={() => { setSelectedCueIndex(i); seek(cue.start) }}><span className="cue-index">{String(cue.index).padStart(2, '0')}</span><span className="cue-timing">{formatTimestamp(cue.start).slice(3)} <i>→</i> {formatTimestamp(cue.end).slice(3)}</span><span className="cue-text">{cue.text}</span><Play size={13} className="cue-play" /></button>)}{cues.length > 7 && <div className="more-cues">+ {cues.length - 7} more cues in your export</div>}{!cues.length && <div className="more-cues">Add a word to start previewing cues.</div>}</div>
+              <div className="cue-list cue-list-scrollable">{cues.map((cue, i) => <button key={`${cue.startWordId}-${cue.endWordId}-${i}`} type="button" className={`cue-row ${activeCue === i ? 'cue-active' : ''} ${selectedCueIndex === i ? 'cue-selected' : ''}`} onClick={() => { setSelectedCueIndex(i); seek(cue.start) }}><span className="cue-index">{String(cue.index).padStart(2, '0')}</span><span className="cue-timing">{formatTimestamp(cue.start).slice(3)} <i>→</i> {formatTimestamp(cue.end).slice(3)}</span><span className="cue-text">{cue.text}</span><Play size={13} className="cue-play" /></button>)}{!cues.length && <div className="more-cues">Add a word to start previewing cues.</div>}</div>
               {cues[selectedCueIndex] && <div className="timing-editor"><strong>Adjust cue {selectedCueIndex + 1} timing</strong><label>Start <span><input type="number" min="0" step="0.001" aria-label="Selected cue start time in seconds" value={cues[selectedCueIndex].start.toFixed(3)} onChange={(event) => adjustCueTime(selectedCueIndex, 'start', event.target.value)} /> sec</span></label><label>End <span><input type="number" min="0" step="0.001" aria-label="Selected cue end time in seconds" value={cues[selectedCueIndex].end.toFixed(3)} onChange={(event) => adjustCueTime(selectedCueIndex, 'end', event.target.value)} /> sec</span></label><small>Changes the first and last word in this cue. Review adjacent cues if they overlap.</small></div>}
               {exported && <div className="success-note" role="status"><Check size={15} /> Your SRT is downloaded and ready to import.</div>}
               {cueIssues.length > 0 && <div className={cueIssues.some((issue) => issue.severity === 'error') ? 'error-note' : 'validation-note'} role="status">{cueIssues.slice(0, 2).map((issue) => issue.message).join(' ')}{cueIssues.length > 2 ? ` + ${cueIssues.length - 2} more checks.` : ''}</div>}
@@ -533,12 +638,12 @@ function App({ onReady }: { onReady?: () => void }) {
               <button className="advanced-toggle" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}><span><Gauge size={15} /> Fine-tune your timing</span><ChevronDown size={15} className={advanced ? 'rotate' : ''} /></button>
               {advanced && <div className="advanced-controls"><label>Max cue duration <span><input aria-label="Max cue duration in seconds" type="number" min="0.1" step="0.1" placeholder="No limit" value={settings.maxDuration ?? ''} onChange={(e) => setNumber('maxDuration', e.target.value)} /> sec</span></label><label>Max characters <input aria-label="Maximum characters per cue" type="number" min="1" placeholder="No limit" value={settings.maxChars ?? ''} onChange={(e) => setNumber('maxChars', e.target.value)} /></label><label className="toggle-label">Break at sentence ends <input type="checkbox" checked={settings.sentenceAware} onChange={(e) => setSettings((s) => ({ ...s, sentenceAware: e.target.checked }))} /><span className="toggle-ui" /></label><label className="toggle-label">Preserve pauses over 0.6 sec <input type="checkbox" checked={settings.preservePauses} onChange={(e) => setSettings((s) => ({ ...s, preservePauses: e.target.checked }))} /><span className="toggle-ui" /></label><button className="reset-button" onClick={() => setSettings({ maxWords: 1, maxDuration: null, maxChars: null, sentenceAware: false, preservePauses: true })}><RotateCcw size={12} /> Reset settings</button></div>}
               <div className="settings-example"><span className="example-label">A LITTLE PREVIEW</span><div className="example-cue">{cues[0]?.text || 'Your words'}<small>{cues[0] ? `${formatTimestamp(cues[0].start).slice(3)} → ${formatTimestamp(cues[0].end).slice(3)}` : '00:00,000 → 00:00,000'}</small></div></div>
-              <div className="settings-bottom"><div><span className="bottom-count">{cues.length}</span><span> cues · UTF-8 SRT</span></div><MetalButton variant="steel" wrapperClassName="metal-button-full" className="metal-button-cta export-button" onClick={exportSrt} disabled={!cues.length || cueIssues.some((issue) => issue.severity === 'error')}><ArrowDownToLine size={15} /> Export SRT</MetalButton><div className="export-footnote"><LockKeyhole size={12} /> Created locally in your browser</div></div>
+              <div className="settings-bottom"><div><span className="bottom-count">{cues.length}</span><span> cues · UTF-8 SRT</span></div><MetalButton variant="steel" wrapperClassName="metal-button-full" className="metal-button-cta export-button" onClick={exportSrt} disabled={!cues.length || hasCueErrors}><ArrowDownToLine size={15} /> Export SRT</MetalButton><div className="export-footnote"><LockKeyhole size={12} /> Created locally in your browser</div></div>
             </aside>
           </div>
           <footer className="editor-footer"><span><Headphones size={14} /> Model-estimated timing. Give your cues a listen before export.</span><button onClick={useSample}><Sparkles size={13} /> Preview sample</button></footer>
           <div className="floating-export" style={{ position: 'fixed', left: '50%', bottom: 'calc(16px + env(safe-area-inset-bottom))', transform: 'translateX(-50%)', zIndex: 25 }}>
-            <div className="floating-export-inner"><span><strong>{cues.length}</strong> cues <i /> UTF-8 SRT</span><MetalButton variant="steel" wrapperClassName="metal-button-floating" className="metal-button-cta floating-export-button" onClick={exportSrt} disabled={!cues.length}><ArrowDownToLine size={15} /> Export SRT</MetalButton></div>
+            <div className="floating-export-inner"><span><strong>{cues.length}</strong> cues <i /> UTF-8 SRT</span><MetalButton variant="steel" wrapperClassName="metal-button-floating" className="metal-button-cta floating-export-button" onClick={exportSrt} disabled={!cues.length || hasCueErrors}><ArrowDownToLine size={15} /> Export SRT</MetalButton></div>
           </div>
         </>}
       </main>
@@ -580,7 +685,7 @@ function App({ onReady }: { onReady?: () => void }) {
                     Star on GitHub
                   </MetalButton>
                 </div>
-                <MetalButton variant="steel" wrapperClassName="footer-book-wrap" className="metal-button-cta footer-book-button" type="button" data-cal-namespace="srt-sidecar-chat" data-cal-link="aryan-sharma-amw1me/srt-sidecar-chat" data-cal-config='{"layout":"month_view","useSlotsViewOnSmallScreen":"true"}' aria-label="Book a 15 minute SRT Sidecar chat"><Gauge size={13} /> Book a call</MetalButton>
+                <MetalButton variant="steel" wrapperClassName="footer-book-wrap" className="metal-button-cta footer-book-button" type="button" aria-label="Book a 15 minute SRT Sidecar chat" onClick={() => void openCalBooking()}><Gauge size={13} /> Book a call</MetalButton>
               </div>
             </div>
           </section>

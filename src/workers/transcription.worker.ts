@@ -4,28 +4,48 @@ type TimedChunk = { text: string; timestamp: [number | null, number | null] }
 const ctx: DedicatedWorkerGlobalScope = self as unknown as DedicatedWorkerGlobalScope
 const MODEL = 'onnx-community/whisper-base_timestamped'
 
+type Transcriber = Awaited<ReturnType<(typeof import('@huggingface/transformers'))['pipeline']>> & {
+  tokenizer: unknown
+  (audio: Float32Array, options: Record<string, unknown>): Promise<{ chunks?: TimedChunk[] }>
+}
+
+let cachedTranscriber: Transcriber | null = null
+let cachedTransformers: typeof import('@huggingface/transformers') | null = null
+
 ctx.onmessage = async (event: MessageEvent<Request>) => {
   const { audio, language } = event.data
   try {
-    ctx.postMessage({ type: 'status', stage: 'model', message: 'Preparing Whisper Base', progress: 0 })
-    const { pipeline, env, WhisperTextStreamer } = await import('@huggingface/transformers')
-    env.allowLocalModels = false
-    env.useBrowserCache = true
-    env.useWasmCache = true
+    let transcriber = cachedTranscriber
+    let transformers = cachedTransformers
 
-    let modelProgress = 0
-    const progress_callback = (info: { status?: string; progress?: number }) => {
-      if (info.status !== 'progress_total' || !Number.isFinite(info.progress)) return
-      modelProgress = Math.max(modelProgress, Math.min(100, Math.max(0, info.progress ?? 0)))
-      ctx.postMessage({ type: 'status', stage: 'model', message: 'Preparing Whisper Base', progress: modelProgress })
+    if (!transcriber || !transformers) {
+      ctx.postMessage({ type: 'status', stage: 'model', message: 'Preparing Whisper Base', progress: 0 })
+      transformers = await import('@huggingface/transformers')
+      const { pipeline, env } = transformers
+      env.allowLocalModels = false
+      env.useBrowserCache = true
+      env.useWasmCache = true
+
+      let modelProgress = 0
+      const progress_callback = (info: { status?: string; progress?: number }) => {
+        if (info.status !== 'progress_total' || !Number.isFinite(info.progress)) return
+        modelProgress = Math.max(modelProgress, Math.min(100, Math.max(0, info.progress ?? 0)))
+        ctx.postMessage({ type: 'status', stage: 'model', message: 'Preparing Whisper Base', progress: modelProgress })
+      }
+
+      transcriber = await pipeline('automatic-speech-recognition', MODEL, {
+        dtype: 'q8',
+        device: 'wasm',
+        progress_callback,
+      }) as unknown as Transcriber
+
+      cachedTransformers = transformers
+      cachedTranscriber = transcriber
+    } else {
+      ctx.postMessage({ type: 'status', stage: 'model', message: 'Whisper Base ready', progress: 100 })
     }
 
-    const transcriber = await pipeline('automatic-speech-recognition', MODEL, {
-      dtype: 'q8',
-      device: 'wasm',
-      progress_callback,
-    })
-
+    const { WhisperTextStreamer } = transformers
     ctx.postMessage({ type: 'status', stage: 'inference', message: 'Transcribing audio locally', progress: 0 })
     let generatedTokens = 0
     const streamer = new WhisperTextStreamer(transcriber.tokenizer as ConstructorParameters<typeof WhisperTextStreamer>[0], {
@@ -42,7 +62,7 @@ ctx.onmessage = async (event: MessageEvent<Request>) => {
       chunk_length_s: 30,
       stride_length_s: 5,
       streamer,
-    }) as { chunks?: TimedChunk[] }
+    })
 
     const chunks = (result.chunks ?? []).filter((chunk) => chunk.text.trim())
     const audioDuration = audio.length / 16_000
@@ -77,15 +97,15 @@ ctx.onmessage = async (event: MessageEvent<Request>) => {
         continue
       }
 
-      const previousEnd = previousEnds[index]
-      const nextStart = nextStarts[index]
+      const prevEnd = previousEnds[index]
+      const nxtStart = nextStarts[index]
       const canRepair = start != null && end != null && Number.isFinite(start) && Number.isFinite(end)
         && start >= 0 && end === start && start !== lastRepairedAt
-        && previousEnd != null && nextStart != null && nextStart > previousEnd
-        && nextStart - previousEnd <= 0.75
+        && prevEnd != null && nxtStart != null && nxtStart > prevEnd
+        && nxtStart - prevEnd <= 0.75
 
       if (canRepair) {
-        words.push({ id: `w-${index}`, text: chunk.text.trim(), start: previousEnd, end: nextStart })
+        words.push({ id: `w-${index}`, text: chunk.text.trim(), start: prevEnd, end: nxtStart })
         lastRepairedAt = start
         repairedTimestamps++
       } else {

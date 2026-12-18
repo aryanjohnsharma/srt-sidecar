@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'srt-sidecar-shell-v1'
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/pwa-icon.svg', '/pwa-icon-192.png', '/pwa-icon-512.png', '/logo.svg']
+const SHELL_CACHE = 'srt-sidecar-shell-v2'
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/brand-logo.png', '/favicon.png', '/favicon.svg', '/pwa-icon.svg', '/pwa-icon-192.png', '/pwa-icon-512.png', '/logo.svg']
 
 async function appAssets() {
   const response = await fetch('/service-worker-assets.json')

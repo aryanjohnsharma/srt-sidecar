@@ -1,5 +1,5 @@
 export type Word = { id: string; text: string; start: number; end: number }
-export type Cue = { index: number; start: number; end: number; text: string }
+export type Cue = { index: number; start: number; end: number; text: string; startWordId: string; endWordId: string }
 export type Settings = { maxWords: number; maxDuration: number | null; maxChars: number | null; sentenceAware: boolean; preservePauses: boolean }
 export type CueIssue = { cueIndex: number; severity: 'error' | 'warning'; message: string }
 
@@ -17,10 +17,18 @@ export function buildCues(words: Word[], settings: Settings): Cue[] {
   let group: Word[] = []
   const flush = () => {
     if (!group.length) return
-    cues.push({ index: cues.length + 1, start: group[0].start, end: group[group.length - 1].end, text: joinWords(group) })
+    cues.push({
+      index: cues.length + 1,
+      start: group[0].start,
+      end: group[group.length - 1].end,
+      text: joinWords(group),
+      startWordId: group[0].id,
+      endWordId: group[group.length - 1].id,
+    })
     group = []
   }
   for (const word of words) {
+    const trimmedText = word.text.trim()
     const pauseBefore = group.length > 0 && word.start - group[group.length - 1].end >= 0.6
     if (settings.preservePauses && pauseBefore) flush()
     const candidate = [...group, word]
@@ -28,7 +36,7 @@ export function buildCues(words: Word[], settings: Settings): Cue[] {
     const durationExceeded = settings.maxDuration !== null && candidate.length > 1 && word.end - candidate[0].start > settings.maxDuration
     if (group.length && (candidate.length > settings.maxWords || durationExceeded || (settings.maxChars !== null && text.length > settings.maxChars))) flush()
     group.push(word)
-    if (settings.sentenceAware && /[.!?][”’"')\]]?$/.test(word.text)) flush()
+    if (settings.sentenceAware && /[.!?][”’"')\]]?$/.test(trimmedText)) flush()
   }
   flush()
   return cues.map((cue, index) => ({ ...cue, index: index + 1 }))
