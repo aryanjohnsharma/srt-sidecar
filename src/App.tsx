@@ -607,6 +607,16 @@ function App({ onReady }: { onReady?: () => void }) {
     setActiveCue(cueIndex)
   }, [currentTime, cues])
   useEffect(() => {
+    if (!playing || !audioRef.current) return
+    let frame = 0
+    const tick = () => {
+      if (audioRef.current) setCurrentTime(audioRef.current.currentTime)
+      frame = window.requestAnimationFrame(tick)
+    }
+    frame = window.requestAnimationFrame(tick)
+    return () => window.cancelAnimationFrame(frame)
+  }, [playing])
+  useEffect(() => {
     if (selectedCueIndex >= cues.length) setSelectedCueIndex(Math.max(0, cues.length - 1))
   }, [cues.length, selectedCueIndex])
 
@@ -725,7 +735,7 @@ function App({ onReady }: { onReady?: () => void }) {
               <div className="audio-card">
                 {file && <audio ref={audioRef} src={audioUrl} onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)} onDurationChange={(e) => setDuration(e.currentTarget.duration)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />}
                 <button className="play-button" aria-label={playing ? 'Pause audio' : 'Play audio'} onClick={() => { if (!file) return; if (playing) audioRef.current?.pause(); else void audioRef.current?.play() }} disabled={!file}><span key={playing ? 'pause' : 'play'} className="icon-swap">{playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}</span></button>
-                <div className="audio-info"><div className="audio-file-name"><strong>{file?.name ?? 'A little inspiration.wav'}</strong><span>{file ? 'YOUR AUDIO' : 'SAMPLE PROJECT'}</span></div><div className="waveform" role="slider" aria-label="Seek audio" aria-valuemin={0} aria-valuemax={duration || 7.3} aria-valuenow={currentTime} tabIndex={file ? 0 : -1} onKeyDown={(event) => { if (!duration) return; if (event.key === 'ArrowLeft') { event.preventDefault(); seek(Math.max(0, currentTime - 1)) } if (event.key === 'ArrowRight') { event.preventDefault(); seek(Math.min(duration, currentTime + 1)) } if (event.key === 'Home') { event.preventDefault(); seek(0) } if (event.key === 'End') { event.preventDefault(); seek(duration) } }} onClick={(e) => { if (duration && audioRef.current) { const rect = e.currentTarget.getBoundingClientRect(); seek((e.clientX - rect.left) / rect.width * duration) } }}><div className="wave-progress" style={{ width: `${duration ? currentTime / duration * 100 : currentTime / 7.3 * 100}%` }} />{displayWaveform.map((height, i) => <i key={i} style={{ height: `${height}%` }} />)}</div><div className="audio-time"><span>{formatDuration(currentTime)}</span><span>{formatDuration(duration || 7.3)}</span></div></div>
+                <div className="audio-info"><div className="audio-file-name"><strong>{file?.name ?? 'A little inspiration.wav'}</strong><span>{file ? 'YOUR AUDIO' : 'SAMPLE PROJECT'}</span></div><div className="waveform" role="slider" aria-label="Seek audio" aria-valuemin={0} aria-valuemax={duration || 7.3} aria-valuenow={currentTime} tabIndex={file ? 0 : -1} onKeyDown={(event) => { if (!duration) return; if (event.key === 'ArrowLeft') { event.preventDefault(); seek(Math.max(0, currentTime - 1)) } if (event.key === 'ArrowRight') { event.preventDefault(); seek(Math.min(duration, currentTime + 1)) } if (event.key === 'Home') { event.preventDefault(); seek(0) } if (event.key === 'End') { event.preventDefault(); seek(duration) } }} onClick={(e) => { if (duration && audioRef.current) { const rect = e.currentTarget.getBoundingClientRect(); seek((e.clientX - rect.left) / rect.width * duration) } }}><div className="wave-progress" style={{ width: `${duration ? Math.min(100, (currentTime / duration) * 100) : Math.min(100, (currentTime / 7.3) * 100)}%` }} />{displayWaveform.map((height, i) => { const total = duration || 7.3; const ratio = (i + 0.5) / displayWaveform.length; const played = total > 0 && currentTime > 0 && ratio <= currentTime / total; return <i key={i} className={played ? 'wave-bar-played' : undefined} style={{ height: `${height}%` }} /> })}</div><div className="audio-time"><span>{formatDuration(currentTime)}</span><span>{formatDuration(duration || 7.3)}</span></div></div>
                 <Volume2 className="volume-icon" size={16} />
               </div>
               {audioMissing && <div className="audio-missing" role="status"><span>Transcript restored. Choose the original audio file to enable playback.</span><button className="small-tool" onClick={() => { setReselectAudio(true); inputRef.current?.click() }}>Reconnect audio</button><input ref={inputRef} type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac" className="sr-only" onChange={(event) => { handleFileChange(event.target.files?.[0]); event.currentTarget.value = '' }} /></div>}

@@ -22,7 +22,10 @@ export function computeWaveformPeaks(samples: Float32Array, barCount = WAVEFORM_
   }
 
   const normalizer = maxPeak > 0.001 ? maxPeak : 1
-  return peaks.map((peak) => Math.round((14 + (peak / normalizer) * 80) * 10) / 10)
+  return peaks.map((peak) => {
+    const scaled = Math.pow(peak / normalizer, 1.3)
+    return Math.round((12 + scaled * 86) * 10) / 10
+  })
 }
 
 function resampleLinearFallback(buffer: AudioBuffer, targetRate: number): Float32Array {

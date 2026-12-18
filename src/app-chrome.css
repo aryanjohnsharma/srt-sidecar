@@ -56,7 +56,17 @@ html[data-theme="dark"] .ambient-layer{opacity:.18}
 .app-shell[data-theme="dark"] .step-pill,.app-shell[data-theme="dark"] .install-link,.app-shell[data-theme="dark"] .small-tool,.app-shell[data-theme="dark"] .number-stepper,.app-shell[data-theme="dark"] .advanced-controls input[type=number],.app-shell[data-theme="dark"] .timing-editor input,.app-shell[data-theme="dark"] select{background:#292f39;border-color:#46515d;color:#edf0eb}
 .app-shell[data-theme="dark"] .audio-card,.app-shell[data-theme="dark"] .cue-row,.app-shell[data-theme="dark"] .recent-project,.app-shell[data-theme="dark"] .timing-editor{border-color:#39434c}
 .app-shell[data-theme="dark"] .cue-row{background:#222831;color:#edf0eb}
-.app-shell[data-theme="dark"] .cue-row:hover,.app-shell[data-theme="dark"] .cue-row.cue-active,.app-shell[data-theme="dark"] .word-chip.word-active{background:#263b50}
+.app-shell[data-theme="dark"] .cue-row:hover,.app-shell[data-theme="dark"] .cue-row.cue-active{background:#263b50}
+.app-shell[data-theme="dark"] .waveform i{background:#3c4652}
+.app-shell[data-theme="dark"] .waveform i.wave-bar-played{background:#52aeff;box-shadow:0 0 8px rgba(82,174,255,.45)}
+.app-shell[data-theme="dark"] .word-seek{color:#f1f5f9}
+.app-shell[data-theme="dark"] .word-edit{color:#7cc4ff}
+.app-shell[data-theme="dark"] .word-delete{color:#ff8f8f}
+.app-shell[data-theme="dark"] .word-chip.word-active{background:rgba(14,142,250,.24);border-color:rgba(96,181,255,.82);box-shadow:0 0 0 1px rgba(96,181,255,.35),0 0 18px rgba(14,142,250,.55),inset 0 0 12px rgba(14,142,250,.24)}
+.app-shell[data-theme="dark"] .word-chip.word-active .word-seek{color:#fff;font-weight:600;text-shadow:0 0 10px rgba(130,200,255,.75)}
+.app-shell[data-theme="dark"] .word-chip.word-active .word-edit{color:#b8ddff}
+.app-shell[data-theme="dark"] .word-chip.word-active .word-delete{color:#ffb3b3}
+.app-shell[data-theme="dark"] .word-inline-input{background:#181d24;border-color:#52aeff;color:#f1f5f9}
 .app-shell[data-theme="dark"] .cue-index,.app-shell[data-theme="dark"] .cue-timing,.app-shell[data-theme="dark"] .cue-text,.app-shell[data-theme="dark"] .transcript-note,.app-shell[data-theme="dark"] .setting-hint,.app-shell[data-theme="dark"] .settings-example small,.app-shell[data-theme="dark"] .export-footnote,.app-shell[data-theme="dark"] .storage-note,.app-shell[data-theme="dark"] .empty-projects{color:#aab2aa}
 .app-shell[data-theme="dark"] .word-chip,.app-shell[data-theme="dark"] .example-cue,.app-shell[data-theme="dark"] .number-stepper button,.app-shell[data-theme="dark"] .install-link{background:#2a3038;color:#e5e9e4}
 .app-shell[data-theme="dark"] .recent-open strong,.app-shell[data-theme="dark"] .timing-editor label,.app-shell[data-theme="dark"] .advanced-controls>label,.app-shell[data-theme="dark"] .settings-example{color:#e1e6e0}
