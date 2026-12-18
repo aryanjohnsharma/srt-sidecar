@@ -47,6 +47,11 @@ html[data-theme="dark"] .ambient-layer{opacity:.18}
 .app-shell[data-theme="dark"] .hero h1 span,.app-shell[data-theme="dark"] .hero-copy,.app-shell[data-theme="dark"] .section-kicker,.app-shell[data-theme="dark"] .eyebrow,.app-shell[data-theme="dark"] .value-item span{color:#aab2aa}
 .app-shell[data-theme="dark"] .workspace,.app-shell[data-theme="dark"] .recent-projects,.app-shell[data-theme="dark"] .settings-panel,.app-shell[data-theme="dark"] .transcript-card,.app-shell[data-theme="dark"] .cue-list,.app-shell[data-theme="dark"] .timing-editor,.app-shell[data-theme="dark"] .audio-card{background:#222831;border-color:#39434c;color:#edf0eb}
 .app-shell[data-theme="dark"] .dropzone{background:#202a35;border-color:#6b8db4;color:#edf0eb}
+.app-shell[data-theme="dark"] .selected-file{background:#202a35;border-color:#46515d;color:#edf0eb}
+.app-shell[data-theme="dark"] .file-icon,.app-shell[data-theme="dark"] .upload-icon{background:#26394b;color:#69b5ff}
+.app-shell[data-theme="dark"] .file-info span{color:#aab2aa}
+.app-shell[data-theme="dark"] .selected-file .icon-button{color:#aab2aa}
+.app-shell[data-theme="dark"] .selected-file .icon-button:hover{background:#2d3844;color:#edf0eb}
 .app-shell[data-theme="dark"] .drop-title,.app-shell[data-theme="dark"] .drop-meta,.app-shell[data-theme="dark"] .file-info,.app-shell[data-theme="dark"] .language-select,.app-shell[data-theme="dark"] .model-note,.app-shell[data-theme="dark"] .value-item strong{color:#e0e6df}
 .app-shell[data-theme="dark"] .step-pill,.app-shell[data-theme="dark"] .install-link,.app-shell[data-theme="dark"] .small-tool,.app-shell[data-theme="dark"] .number-stepper,.app-shell[data-theme="dark"] .advanced-controls input[type=number],.app-shell[data-theme="dark"] .timing-editor input,.app-shell[data-theme="dark"] select{background:#292f39;border-color:#46515d;color:#edf0eb}
 .app-shell[data-theme="dark"] .audio-card,.app-shell[data-theme="dark"] .cue-row,.app-shell[data-theme="dark"] .recent-project,.app-shell[data-theme="dark"] .timing-editor{border-color:#39434c}

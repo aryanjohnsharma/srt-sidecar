@@ -72,7 +72,13 @@ function App({ onReady }: { onReady?: () => void }) {
   const [editingWordText, setEditingWordText] = useState('')
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null)
   const [modelCacheStatus, setModelCacheStatus] = useState('Checking')
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => window.localStorage.getItem('srt-sidecar-theme') === 'dark' ? 'dark' : 'light')
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = window.localStorage.getItem('srt-sidecar-theme')
+      if (saved === 'light' || saved === 'dark') return saved
+    } catch { /* Storage may be unavailable */ }
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  })
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [githubStars, setGithubStars] = useState<number | null>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -93,6 +99,7 @@ function App({ onReady }: { onReady?: () => void }) {
 
   const switchTheme = (event: MouseEvent<HTMLButtonElement>) => {
     const nextTheme = theme === 'light' ? 'dark' : 'light'
+    try { window.localStorage.setItem('srt-sidecar-theme', nextTheme) } catch { /* Storage may be unavailable */ }
     const viewDocument = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } }
     if (reducedMotion) {
       setTheme(nextTheme)
@@ -186,8 +193,19 @@ function App({ onReady }: { onReady?: () => void }) {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
-    window.localStorage.setItem('srt-sidecar-theme', theme)
   }, [theme])
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const onSchemeChange = (event: MediaQueryListEvent) => {
+      try {
+        const saved = window.localStorage.getItem('srt-sidecar-theme')
+        if (saved === 'light' || saved === 'dark') return
+      } catch { /* Follow system scheme when storage is unavailable */ }
+      setTheme(event.matches ? 'dark' : 'light')
+    }
+    query.addEventListener('change', onSchemeChange)
+    return () => query.removeEventListener('change', onSchemeChange)
+  }, [])
   useEffect(() => { onReady?.() }, [onReady])
   useEffect(() => {
     void listProjects().then(setProjects).catch(() => setStorageMessage('Local project history is unavailable in this browser. You can still export SRT files.'))
