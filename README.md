@@ -10,19 +10,20 @@ No account. No audio upload to an SRT Sidecar server.
 
 ## What it does
 
-- Transcribes audio locally in a Web Worker with Whisper Base.
-- Lets you edit transcript text and adjust cue timing.
-- Groups words into subtitle cues and checks SRT timing before export.
-- Saves recent project text and settings in IndexedDB. Audio files are not saved.
-- Reopens projects for editing or export; reconnect the original audio to resume playback.
-- Includes a sample project to explore the editor without downloading the model.
+- Lets you choose between four local Whisper models (`Base`, `Small`, `Medium`, and `Large v3 Turbo`) depending on your device.
+- Transcribes audio in a reusable Web Worker using native `OfflineAudioContext` 16 kHz resampling.
+- Shows a real, responsive audio waveform with 60fps playback sync and keyboard shortcuts (`Space` to play/pause, `Ctrl/Cmd+Z` to undo).
+- Lets you edit words inline, merge/delete/add tokens, adjust exact cue timings across the full scrollable cue list, and validate SRT timing before export.
+- Saves recent project text and settings in IndexedDB (audio files are never saved) and supports reconnecting audio to resume playback.
+- Defaults to your device's light/dark theme, respects reduced-motion preferences, and can be installed as a PWA.
+- Includes a sample project to explore the editor without downloading a model.
 
 ## How transcription works
 <p align="center">
   <img src="docs/assets/transcription-workflow.png" alt="SRT Sidecar workflow: choose audio, transcribe locally, edit words and timing, then export an SRT" width="100%" />
 </p>
 
-The diagram shows the workflow. Its WebGPU and WASM labels illustrate runtime options; the current app uses quantized WASM directly. It runs [`onnx-community/whisper-base_timestamped`](https://huggingface.co/onnx-community/whisper-base_timestamped) through Transformers.js in a browser worker, using the quantized WASM runtime for consistent desktop and mobile behavior. Model assets download on first use, show aggregate download progress, and are cached by the browser when available. Audio stays on your device.
+The diagram shows the workflow. Its WebGPU and WASM labels illustrate runtime options; the current app uses quantized WASM directly. It runs timestamped Whisper ONNX models from [`onnx-community`](https://huggingface.co/onnx-community) (`whisper-base_timestamped`, `whisper-small_timestamped`, `whisper-medium_timestamped`, and `whisper-large-v3-turbo_timestamped`) through Transformers.js in a reusable browser worker, keeping the loaded model in memory across runs. Model assets download on first use, show aggregate download progress, and are cached by the browser when available. Audio stays on your device.
 
 A local browser check transcribed a 16.7-second MP3 into 68 timed words and exported 68 valid SRT cues. This checks the workflow, not recognition quality. Accuracy across real recordings, speakers, languages, browsers, and devices still needs broader evaluation. [See validation notes](docs/VALIDATION.md).
 
