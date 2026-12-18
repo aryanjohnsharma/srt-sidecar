@@ -1,8 +1,8 @@
 /// <reference lib="webworker" />
-type Request = { type: 'transcribe'; audio: Float32Array; language: string }
+type Request = { type: 'transcribe'; audio: Float32Array; language: string; modelId?: string; modelName?: string }
 type TimedChunk = { text: string; timestamp: [number | null, number | null] }
 const ctx: DedicatedWorkerGlobalScope = self as unknown as DedicatedWorkerGlobalScope
-const MODEL = 'onnx-community/whisper-base_timestamped'
+const DEFAULT_MODEL = 'onnx-community/whisper-base_timestamped'
 
 type Transcriber = Awaited<ReturnType<(typeof import('@huggingface/transformers'))['pipeline']>> & {
   tokenizer: unknown
@@ -10,17 +10,20 @@ type Transcriber = Awaited<ReturnType<(typeof import('@huggingface/transformers'
 }
 
 let cachedTranscriber: Transcriber | null = null
+let cachedModelId: string | null = null
 let cachedTransformers: typeof import('@huggingface/transformers') | null = null
 
 ctx.onmessage = async (event: MessageEvent<Request>) => {
-  const { audio, language } = event.data
+  const { audio, language, modelId, modelName } = event.data
+  const selectedModel = modelId || DEFAULT_MODEL
+  const displayName = modelName || 'Whisper Base'
   try {
     let transcriber = cachedTranscriber
     let transformers = cachedTransformers
 
-    if (!transcriber || !transformers) {
-      ctx.postMessage({ type: 'status', stage: 'model', message: 'Preparing Whisper Base', progress: 0 })
-      transformers = await import('@huggingface/transformers')
+    if (!transcriber || !transformers || cachedModelId !== selectedModel) {
+      ctx.postMessage({ type: 'status', stage: 'model', message: `Preparing ${displayName}`, progress: 0 })
+      transformers = transformers ?? await import('@huggingface/transformers')
       const { pipeline, env } = transformers
       env.allowLocalModels = false
       env.useBrowserCache = true
@@ -30,10 +33,10 @@ ctx.onmessage = async (event: MessageEvent<Request>) => {
       const progress_callback = (info: { status?: string; progress?: number }) => {
         if (info.status !== 'progress_total' || !Number.isFinite(info.progress)) return
         modelProgress = Math.max(modelProgress, Math.min(100, Math.max(0, info.progress ?? 0)))
-        ctx.postMessage({ type: 'status', stage: 'model', message: 'Preparing Whisper Base', progress: modelProgress })
+        ctx.postMessage({ type: 'status', stage: 'model', message: `Preparing ${displayName}`, progress: modelProgress })
       }
 
-      transcriber = await pipeline('automatic-speech-recognition', MODEL, {
+      transcriber = await pipeline('automatic-speech-recognition', selectedModel, {
         dtype: 'q8',
         device: 'wasm',
         progress_callback,
@@ -41,8 +44,9 @@ ctx.onmessage = async (event: MessageEvent<Request>) => {
 
       cachedTransformers = transformers
       cachedTranscriber = transcriber
+      cachedModelId = selectedModel
     } else {
-      ctx.postMessage({ type: 'status', stage: 'model', message: 'Whisper Base ready', progress: 100 })
+      ctx.postMessage({ type: 'status', stage: 'model', message: `${displayName} ready`, progress: 100 })
     }
 
     const { WhisperTextStreamer } = transformers
@@ -126,7 +130,7 @@ ctx.onmessage = async (event: MessageEvent<Request>) => {
     const message = /memory|allocation/i.test(detail)
       ? 'The browser ran out of memory. Try a shorter audio file and close other tabs before retrying.'
       : /fetch|network|download/i.test(detail)
-        ? 'Whisper Base could not be downloaded. Check your connection and retry; the selected audio stays on this device.'
+        ? `${displayName} could not be downloaded. Check your connection and retry; the selected audio stays on this device.`
         : /wasm|backend|runtime/i.test(detail)
           ? 'This browser could not start the local speech runtime. Update the browser and try again; current Chromium, Firefox, and Safari versions work best.'
           : detail || 'Transcription could not be completed. Retry with the same audio or choose another supported file.'

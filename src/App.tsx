@@ -6,6 +6,7 @@ import BlurText from './components/BlurText'
 import GlideSelect from './components/GlideSelect'
 import { MoonIcon, SunsamaIcon } from './components/brand-icons'
 import { decodeAudioForWhisper, extractWaveformPeaks, WAVEFORM_BAR_COUNT } from './lib/audio'
+import { DEFAULT_WHISPER_MODEL, getWhisperModel, WHISPER_MODELS, type WhisperModelId } from './lib/models'
 import { buildCues, formatTimestamp, serializeSrt, validateCues, type Settings, type Word } from './lib/srt'
 import { clearProjects, deleteProject, listProjects, saveProject, type SavedProject } from './lib/projects'
 import { MetalButton } from './components/metal-button'
@@ -29,6 +30,19 @@ function App({ onReady }: { onReady?: () => void }) {
   const [settings, setSettings] = useState<Settings>({ maxWords: 1, maxDuration: null, maxChars: null, sentenceAware: false, preservePauses: true })
   const [advanced, setAdvanced] = useState(false)
   const [language, setLanguage] = useState('')
+  const [modelId, setModelId] = useState<WhisperModelId>(() => {
+    try {
+      const saved = window.localStorage.getItem('srt-sidecar-model')
+      return saved ? getWhisperModel(saved).id : DEFAULT_WHISPER_MODEL
+    } catch {
+      return DEFAULT_WHISPER_MODEL
+    }
+  })
+  const selectedModel = useMemo(() => getWhisperModel(modelId), [modelId])
+  const [showStarPopup, setShowStarPopup] = useState(false)
+  const [installPopupDismissed, setInstallPopupDismissed] = useState(() => {
+    try { return window.sessionStorage.getItem('srt-sidecar-install-popup-dismissed') === '1' } catch { return false }
+  })
   const [status, setStatus] = useState('Getting things ready')
   const [progress, setProgress] = useState(0)
   const [progressStage, setProgressStage] = useState<'model' | 'inference'>('model')
@@ -177,9 +191,28 @@ function App({ onReady }: { onReady?: () => void }) {
     void listProjects().then(setProjects).catch(() => setStorageMessage('Local project history is unavailable in this browser. You can still export SRT files.'))
     const onInstall = (event: Event) => { event.preventDefault(); setInstallPrompt(event as InstallPrompt) }
     window.addEventListener('beforeinstallprompt', onInstall)
-    if ('caches' in window) void caches.open('transformers-cache').then((cache) => cache.keys()).then((keys) => setModelCacheStatus(keys.length ? 'Cached' : 'Not downloaded')).catch(() => setModelCacheStatus('Unavailable'))
-    else setModelCacheStatus('Unavailable')
     return () => { window.removeEventListener('beforeinstallprompt', onInstall) }
+  }, [])
+  useEffect(() => {
+    try { window.localStorage.setItem('srt-sidecar-model', modelId) } catch { /* Storage may be unavailable */ }
+    if (!('caches' in window)) { setModelCacheStatus('Unavailable'); return }
+    let cancelled = false
+    const slug = modelId.split('/').pop() || modelId
+    void caches.open('transformers-cache')
+      .then((cache) => cache.keys())
+      .then((keys) => {
+        if (cancelled) return
+        setModelCacheStatus(keys.some((req) => req.url.includes(slug)) ? 'Cached' : 'Not downloaded')
+      })
+      .catch(() => { if (!cancelled) setModelCacheStatus('Unavailable') })
+    return () => { cancelled = true }
+  }, [modelId])
+  useEffect(() => {
+    let dismissed = false
+    try { dismissed = window.localStorage.getItem('srt-sidecar-star-popup-dismissed') === '1' } catch { /* Ignore */ }
+    if (dismissed) return
+    const timer = window.setTimeout(() => setShowStarPopup(true), 2400)
+    return () => window.clearTimeout(timer)
   }, [])
   useEffect(() => {
     if (phase !== 'review' || !words.length || (!file && !currentProjectId)) return
@@ -320,6 +353,16 @@ function App({ onReady }: { onReady?: () => void }) {
     }
   }
 
+  const dismissStarPopup = () => {
+    setShowStarPopup(false)
+    try { window.localStorage.setItem('srt-sidecar-star-popup-dismissed', '1') } catch { /* Ignore */ }
+  }
+
+  const dismissInstallPopup = () => {
+    setInstallPopupDismissed(true)
+    try { window.sessionStorage.setItem('srt-sidecar-install-popup-dismissed', '1') } catch { /* Ignore */ }
+  }
+
   const installApp = async () => {
     if (!installPrompt) return
     await installPrompt.prompt()
@@ -385,7 +428,7 @@ function App({ onReady }: { onReady?: () => void }) {
           workerRef.current = null
         }
       }
-      worker.postMessage({ type: 'transcribe', audio: mono, language }, [mono.buffer])
+      worker.postMessage({ type: 'transcribe', audio: mono, language, modelId: selectedModel.id, modelName: selectedModel.shortLabel }, [mono.buffer])
     } catch (err) {
       if (jobSequenceRef.current !== jobId) return
       const detail = err instanceof Error ? err.message : ''
@@ -553,6 +596,38 @@ function App({ onReady }: { onReady?: () => void }) {
     <>
       {createPortal(<div className="ambient-layer" aria-hidden="true"><Dither waveSpeed={0.4} waveFrequency={1.6} waveAmplitude={0.3} waveColor={[0.56, 0.64, 0.59]} backgroundColor="transparent" colorNum={3} pixelSize={3} disableAnimation={reducedMotion} enableMouseInteraction={false} ditherMode="bayer4" scale={1.1} contrast={0.8} brightness={0.02} mouseEffect="ripple" mouseStrength={0.3} trail={0.25} clickRipple={false} /></div>, document.body)}
       <div className={`app-shell${phase === 'review' ? ' has-floating-export' : ''}`} data-theme={theme}>
+      {(showStarPopup || (installPrompt && !installPopupDismissed)) && (
+        <div className="floating-popups" role="region" aria-label="Quick actions">
+          {showStarPopup && (
+            <div className="floating-popup">
+              <div className="floating-popup-copy">
+                <strong>Enjoying SRT Sidecar?</strong>
+                <span>{githubStars !== null ? `Join ${githubStars} stargazers on GitHub.` : 'Star the repo to support local-first tools.'}</span>
+              </div>
+              <div className="floating-popup-actions">
+                <a className="floating-popup-cta" href="https://github.com/aryanjohnsharma/srt-sidecar" target="_blank" rel="noreferrer noopener" onClick={dismissStarPopup}>
+                  <GitHub size={14} /> Star on GitHub
+                </a>
+                <button type="button" className="floating-popup-close" aria-label="Dismiss GitHub star prompt" onClick={dismissStarPopup}><X size={14} /></button>
+              </div>
+            </div>
+          )}
+          {installPrompt && !installPopupDismissed && (
+            <div className="floating-popup">
+              <div className="floating-popup-copy">
+                <strong>Install SRT Sidecar</strong>
+                <span>Use it as a standalone app right from your desktop or home screen.</span>
+              </div>
+              <div className="floating-popup-actions">
+                <button type="button" className="floating-popup-cta" onClick={() => void installApp()}>
+                  <ArrowDownToLine size={14} /> Install app
+                </button>
+                <button type="button" className="floating-popup-close" aria-label="Dismiss install app prompt" onClick={dismissInstallPopup}><X size={14} /></button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <header className="topbar">
         <button type="button" className="brand" aria-label="SRT Sidecar home" onClick={() => { transitionPhase('upload'); setWords([]); setFile(null) }} onContextMenu={(event) => event.preventDefault()}>
           <img className="brand-logo" src="/brand-logo.png" alt="" draggable={false} />
@@ -584,12 +659,16 @@ function App({ onReady }: { onReady?: () => void }) {
             </button> : <div className="selected-file"><span className="file-icon"><FileAudio2 size={20} /></span><div className="file-info"><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(1)} MB{duration ? ` · ${formatDuration(duration)}` : ''} · stays on this device</span></div><button className="icon-button" aria-label="Remove selected audio" onClick={() => { setFile(null); setDuration(0) }}><X size={17} /></button></div>}
             {file && file.size > 50 * 1024 * 1024 && <div className="large-file-note" role="status">Large audio can use substantial browser memory. Close other tabs or choose a shorter export if your device has limited memory.</div>}
             {error && <div className="error-note" role="alert">{error}</div>}
-            <div className="setup-row">
+            <div className="setup-row setup-row-extended">
               <div className="language-select"><span>TRANSCRIPTION LANGUAGE</span><GlideSelect className="language-glide-select" ariaLabel="Transcription language" value={language} onChange={(nextLanguage) => setLanguage(nextLanguage)} options={[{ value: '', label: 'Auto-detect' }, { value: 'english', label: 'English' }, { value: 'hindi', label: 'Hindi' }, { value: 'spanish', label: 'Spanish' }, { value: 'french', label: 'French' }, { value: 'german', label: 'German' }, { value: 'japanese', label: 'Japanese' }, { value: 'portuguese', label: 'Portuguese' }]} accentColor={theme === 'dark' ? '#0e8efa' : '#0a73d5'} surfaceColor={theme === 'dark' ? '#202420' : '#fff'} highlightColor={theme === 'dark' ? '#343b42' : '#eaf4ff'} textColor={theme === 'dark' ? '#e0e6df' : '#262925'} size="md" radius={9} menuWidth={186} placement="bottom" align="left" popDuration={180} glideDuration={220} rememberPosition />
               </div>
               <div className="setup-divider" />
-              <div className="model-note"><span className="model-dot" /><div><strong>Local AI model <small className="model-cache-status">{modelCacheStatus === 'Cached' ? 'Downloaded' : modelCacheStatus === 'Not downloaded' ? 'Not downloaded' : modelCacheStatus === 'Checking' ? 'Checking' : modelCacheStatus === 'Downloading' ? 'Downloading' : modelCacheStatus === 'Preparing' ? 'Preparing' : modelCacheStatus === 'Unavailable' ? 'Status unavailable' : modelCacheStatus}</small></strong><span>{modelCacheStatus === 'Cached' ? 'Ready on this device' : 'Downloads the first time you transcribe'}</span></div></div>
+              <div className="language-select model-select"><span>AI MODEL</span><GlideSelect className="language-glide-select model-glide-select" ariaLabel="Whisper AI model" value={modelId} onChange={(nextModel) => setModelId(getWhisperModel(nextModel).id)} options={WHISPER_MODELS.map((model) => ({ value: model.id, label: model.label }))} accentColor={theme === 'dark' ? '#0e8efa' : '#0a73d5'} surfaceColor={theme === 'dark' ? '#202420' : '#fff'} highlightColor={theme === 'dark' ? '#343b42' : '#eaf4ff'} textColor={theme === 'dark' ? '#e0e6df' : '#262925'} size="md" radius={9} menuWidth={268} placement="bottom" align="left" popDuration={180} glideDuration={220} rememberPosition />
+              </div>
+              <div className="setup-divider" />
+              <div className="model-note"><span className="model-dot" /><div><strong>{selectedModel.shortLabel} <small className="model-cache-status">{modelCacheStatus === 'Cached' ? 'Downloaded' : modelCacheStatus === 'Not downloaded' ? 'Not downloaded' : modelCacheStatus === 'Checking' ? 'Checking' : modelCacheStatus === 'Downloading' ? 'Downloading' : modelCacheStatus === 'Preparing' ? 'Preparing' : modelCacheStatus === 'Unavailable' ? 'Status unavailable' : modelCacheStatus}</small></strong><span>{modelCacheStatus === 'Cached' ? 'Ready on this device' : selectedModel.tier}</span></div></div>
             </div>
+            {selectedModel.heavy && <div className="large-file-note model-heavy-note" role="status">{selectedModel.note}</div>}
             <MetalButton variant="steel" wrapperClassName="metal-button-full" className="metal-button-cta start-button" disabled={!file} onClick={() => void transcribe()}>Transcribe audio <ArrowDownToLine size={16} className="button-arrow" /></MetalButton>
             <div className="upload-footnote"><LockKeyhole size={13} /> Your audio stays in your browser. Nothing is uploaded to a Sidecar server.</div>
           </section>
@@ -609,7 +688,7 @@ function App({ onReady }: { onReady?: () => void }) {
           </section>
         </>}
 
-        {phase === 'transcribing' && <section className="workspace loading-workspace"><div className="section-kicker">02 <span>·</span> STEP 2 OF 2</div><div className="loader-orbit"><AudioLines size={28} /></div><h2>{status}</h2><p>{progressStage === 'model' ? hasModelProgress ? `${Math.round(progress)}% of Whisper Base files loaded · cached by your browser when storage allows` : 'Preparing the local speech engine and checking for cached model files.' : `${activityCount ? 'Whisper is actively processing your audio' : 'Starting local transcription'} · ${formatDuration(elapsedSeconds)} elapsed. Slower devices may take a few minutes.`}</p><div className={`progress-track${progressStage === 'inference' || !hasModelProgress ? ' is-indeterminate' : ''}`} role="progressbar" aria-label={progressStage === 'model' ? 'Loading Whisper Base model files' : 'Transcribing audio locally'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressStage === 'model' && hasModelProgress ? Math.round(progress) : undefined} aria-valuetext={progressStage === 'model' && hasModelProgress ? `${Math.round(progress)} percent of model files loaded` : progressStage === 'inference' ? 'Local transcription is in progress' : 'Preparing the local speech engine'}><span style={progressStage === 'model' && hasModelProgress ? { width: `${Math.max(progress, 2)}%` } : undefined} /></div><span className="loading-caption"><LockKeyhole size={13} /> Your audio never leaves this device</span><button className="text-button" onClick={() => { jobSequenceRef.current += 1; workerRef.current?.terminate(); workerRef.current = null; transitionPhase('upload') }}>Cancel transcription</button></section>}
+        {phase === 'transcribing' && <section className="workspace loading-workspace"><div className="section-kicker">02 <span>·</span> STEP 2 OF 2</div><div className="loader-orbit"><AudioLines size={28} /></div><h2>{status}</h2><p>{progressStage === 'model' ? hasModelProgress ? `${Math.round(progress)}% of ${selectedModel.shortLabel} files loaded · cached by your browser when storage allows` : 'Preparing the local speech engine and checking for cached model files.' : `${activityCount ? `${selectedModel.shortLabel} is actively processing your audio` : 'Starting local transcription'} · ${formatDuration(elapsedSeconds)} elapsed. Slower devices may take a few minutes.`}</p><div className={`progress-track${progressStage === 'inference' || !hasModelProgress ? ' is-indeterminate' : ''}`} role="progressbar" aria-label={progressStage === 'model' ? `Loading ${selectedModel.shortLabel} model files` : 'Transcribing audio locally'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressStage === 'model' && hasModelProgress ? Math.round(progress) : undefined} aria-valuetext={progressStage === 'model' && hasModelProgress ? `${Math.round(progress)} percent of model files loaded` : progressStage === 'inference' ? 'Local transcription is in progress' : 'Preparing the local speech engine'}><span style={progressStage === 'model' && hasModelProgress ? { width: `${Math.max(progress, 2)}%` } : undefined} /></div><span className="loading-caption"><LockKeyhole size={13} /> Your audio never leaves this device</span><button className="text-button" onClick={() => { jobSequenceRef.current += 1; workerRef.current?.terminate(); workerRef.current = null; transitionPhase('upload') }}>Cancel transcription</button></section>}
 
         {phase === 'review' && <>
           <div className="editor-heading"><button className="back-link" onClick={() => { transitionPhase('upload'); setError('') }}><ArrowLeft size={15} /> New audio</button><div className="editor-title-row"><div><div className="section-kicker">02 <span>·</span> REVIEW & EXPORT</div><h1 className="editor-file-name" title={editorFileName}>{editorFileName}</h1>{currentProjectId && <button className="project-rename" onClick={() => void renameProject()}>{projectName || 'Untitled project'} · rename</button>}</div><span className="ready-pill"><Check size={13} /> READY TO EXPORT</span></div><p className="editor-intro">Tap any word to check it against your audio. Shape the rhythm, then send your SRT to the edit.</p>{transcriptionNotice && <p className="transcript-timing-note" role="status">{transcriptionNotice}</p>}</div>
