@@ -597,32 +597,40 @@ function App({ onReady }: { onReady?: () => void }) {
       {createPortal(<div className="ambient-layer" aria-hidden="true"><Dither waveSpeed={0.4} waveFrequency={1.6} waveAmplitude={0.3} waveColor={[0.56, 0.64, 0.59]} backgroundColor="transparent" colorNum={3} pixelSize={3} disableAnimation={reducedMotion} enableMouseInteraction={false} ditherMode="bayer4" scale={1.1} contrast={0.8} brightness={0.02} mouseEffect="ripple" mouseStrength={0.3} trail={0.25} clickRipple={false} /></div>, document.body)}
       <div className={`app-shell${phase === 'review' ? ' has-floating-export' : ''}`} data-theme={theme}>
       {(showStarPopup || (installPrompt && !installPopupDismissed)) && (
-        <div className="floating-popups" role="region" aria-label="Quick actions">
+        <div className="floating-popups" role="region" aria-label="Notifications">
           {showStarPopup && (
-            <div className="floating-popup">
-              <div className="floating-popup-copy">
-                <strong>Enjoying SRT Sidecar?</strong>
-                <span>{githubStars !== null ? `Join ${githubStars} stargazers on GitHub.` : 'Star the repo to support local-first tools.'}</span>
+            <div className="macos-notif">
+              <img className="macos-notif-icon" src="/brand-logo.png" alt="" draggable={false} />
+              <div className="macos-notif-body">
+                <div className="macos-notif-head">
+                  <strong>SRT Sidecar</strong>
+                  <span>now</span>
+                </div>
+                <p>{githubStars !== null ? `${githubStars} stars on GitHub · Tap to star it.` : 'Star the repo to support local-first tools.'}</p>
               </div>
-              <div className="floating-popup-actions">
-                <a className="floating-popup-cta" href="https://github.com/aryanjohnsharma/srt-sidecar" target="_blank" rel="noreferrer noopener" onClick={dismissStarPopup}>
-                  <GitHub size={14} /> Star on GitHub
+              <div className="macos-notif-actions">
+                <a className="macos-notif-cta" href="https://github.com/aryanjohnsharma/srt-sidecar" target="_blank" rel="noreferrer noopener" onClick={dismissStarPopup}>
+                  <GitHub size={12} /> Star
                 </a>
-                <button type="button" className="floating-popup-close" aria-label="Dismiss GitHub star prompt" onClick={dismissStarPopup}><X size={14} /></button>
+                <button type="button" className="macos-notif-close" aria-label="Dismiss GitHub star notification" onClick={dismissStarPopup}><X size={12} /></button>
               </div>
             </div>
           )}
           {installPrompt && !installPopupDismissed && (
-            <div className="floating-popup">
-              <div className="floating-popup-copy">
-                <strong>Install SRT Sidecar</strong>
-                <span>Use it as a standalone app right from your desktop or home screen.</span>
+            <div className="macos-notif">
+              <img className="macos-notif-icon" src="/brand-logo.png" alt="" draggable={false} />
+              <div className="macos-notif-body">
+                <div className="macos-notif-head">
+                  <strong>Install SRT Sidecar</strong>
+                  <span>now</span>
+                </div>
+                <p>Add to your desktop or home screen.</p>
               </div>
-              <div className="floating-popup-actions">
-                <button type="button" className="floating-popup-cta" onClick={() => void installApp()}>
-                  <ArrowDownToLine size={14} /> Install app
+              <div className="macos-notif-actions">
+                <button type="button" className="macos-notif-cta" onClick={() => void installApp()}>
+                  Install
                 </button>
-                <button type="button" className="floating-popup-close" aria-label="Dismiss install app prompt" onClick={dismissInstallPopup}><X size={14} /></button>
+                <button type="button" className="macos-notif-close" aria-label="Dismiss install notification" onClick={dismissInstallPopup}><X size={12} /></button>
               </div>
             </div>
           )}

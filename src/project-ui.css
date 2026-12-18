@@ -4,20 +4,27 @@
 @media(max-width:650px){.recent-projects{margin:4px auto 36px;padding:17px 14px}.recent-heading{align-items:flex-start;flex-direction:column}.recent-tools{width:100%;flex-wrap:wrap;gap:6px 12px}.recent-tools .text-button{padding:8px 0}.audio-missing{align-items:flex-start;flex-direction:column}.timing-editor{gap:8px}.word-seek{font-size:13px}.site-footer{padding-bottom:calc(12px + env(safe-area-inset-bottom))}}
 .transcript-toolbar-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.transcript-toolbar-actions .small-tool:disabled{opacity:.42;cursor:not-allowed}.word-inline-form{display:inline-flex;align-items:center}.word-inline-input{min-width:60px;max-width:160px;border:1px solid #0a73d5;border-radius:6px;padding:3px 6px;background:#fff;color:#262925;font:inherit;font-size:13px;outline:none}.word-delete{color:#a14242}.word-delete:hover{color:#c92a2a}.cue-list-scrollable{max-height:360px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.cue-row.cue-selected{box-shadow:inset 0 0 0 1px #0e8efa}
 .setup-row-extended{flex-wrap:wrap;gap:14px 18px}.model-select{min-width:205px}.model-heavy-note{margin-top:-2px;margin-bottom:12px}
-.floating-popups{position:fixed;top:74px;right:18px;z-index:45;display:flex;flex-direction:column;gap:10px;width:min(310px,calc(100vw - 24px));pointer-events:none}
-.floating-popup{pointer-events:auto;display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:14px;border:1px solid rgba(30,36,31,.12);background:rgba(255,255,255,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 12px 32px rgba(24,30,26,.12);color:#262925;animation:floating-popup-in .26s cubic-bezier(.22,1,.36,1)}
-.floating-popup-copy{display:grid;gap:2px}
-.floating-popup-copy strong{font-size:13px;font-weight:600;letter-spacing:-.02em}
-.floating-popup-copy span{font-size:11.5px;line-height:1.4;color:#5c655e}
-.floating-popup-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.floating-popup-cta{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1;height:32px;padding:0 12px;border:0;border-radius:8px;background:#1f2421;color:#f7f8f6;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;transition:opacity .15s ease}
-.floating-popup-cta:hover{opacity:.88}
-.floating-popup-close{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid rgba(30,36,31,.12);border-radius:8px;background:transparent;color:#5c655e;cursor:pointer}
-.floating-popup-close:hover{background:rgba(30,36,31,.06);color:#262925}
-[data-theme="dark"] .floating-popup{border-color:rgba(255,255,255,.12);background:rgba(28,32,29,.92);color:#eef1ed;box-shadow:0 14px 36px rgba(0,0,0,.42)}
-[data-theme="dark"] .floating-popup-copy span{color:#a8b2aa}
-[data-theme="dark"] .floating-popup-cta{background:#f0f3ef;color:#171b18}
-[data-theme="dark"] .floating-popup-close{border-color:rgba(255,255,255,.14);color:#b2bbb4}
-[data-theme="dark"] .floating-popup-close:hover{background:rgba(255,255,255,.08);color:#fff}
-@keyframes floating-popup-in{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(max-width:650px){.floating-popups{top:68px;right:12px;width:min(300px,calc(100vw - 24px))}.setup-row-extended .setup-divider{display:none}.model-select{min-width:0;width:100%}}
+.floating-popups{position:fixed;bottom:20px;right:20px;z-index:45;display:flex;flex-direction:column;gap:10px;width:min(344px,calc(100vw - 24px));pointer-events:none}
+.has-floating-export .floating-popups{bottom:86px}
+.macos-notif{pointer-events:auto;position:relative;display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:18px;border:1px solid rgba(255,255,255,.78);background:rgba(255,255,255,.78);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);box-shadow:0 16px 38px rgba(15,23,42,.12),0 2px 6px rgba(15,23,42,.06),inset 0 0 0 .5px rgba(15,23,42,.06);color:#1d1d1f;animation:macos-notif-in .32s cubic-bezier(.22,1,.36,1)}
+.macos-notif-icon{width:38px;height:38px;flex:0 0 38px;border-radius:10px;object-fit:cover;box-shadow:0 2px 6px rgba(0,0,0,.14)}
+.macos-notif-body{flex:1;min-width:0;display:grid;gap:2px}
+.macos-notif-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.macos-notif-head strong{font-size:13px;font-weight:600;letter-spacing:-.015em;line-height:1.2;color:#1d1d1f}
+.macos-notif-head span{font-size:10.5px;color:#6e6e73;flex:0 0 auto}
+.macos-notif-body p{margin:0;font-size:11.5px;line-height:1.35;color:#48484a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.macos-notif-actions{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.macos-notif-cta{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:28px;padding:0 10px;border:0;border-radius:999px;background:rgba(29,29,31,.92);color:#fff;font-size:11.5px;font-weight:600;letter-spacing:-.01em;text-decoration:none;cursor:pointer;white-space:nowrap;transition:transform .12s ease,opacity .15s ease}
+.macos-notif-cta:hover{opacity:.86}
+.macos-notif-cta:active{transform:scale(.96)}
+.macos-notif-close{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:0;border-radius:999px;background:rgba(29,29,31,.07);color:#6e6e73;cursor:pointer;transition:background .15s ease,color .15s ease}
+.macos-notif-close:hover{background:rgba(29,29,31,.13);color:#1d1d1f}
+[data-theme="dark"] .macos-notif{border-color:rgba(255,255,255,.14);background:rgba(36,38,40,.78);color:#f5f5f7;box-shadow:0 18px 42px rgba(0,0,0,.46),0 2px 8px rgba(0,0,0,.28),inset 0 0 0 .5px rgba(255,255,255,.06)}
+[data-theme="dark"] .macos-notif-head strong{color:#f5f5f7}
+[data-theme="dark"] .macos-notif-head span{color:#98989d}
+[data-theme="dark"] .macos-notif-body p{color:#c7c7cc}
+[data-theme="dark"] .macos-notif-cta{background:rgba(245,245,247,.95);color:#1d1d1f}
+[data-theme="dark"] .macos-notif-close{background:rgba(255,255,255,.1);color:#aeaeb2}
+[data-theme="dark"] .macos-notif-close:hover{background:rgba(255,255,255,.18);color:#fff}
+@keyframes macos-notif-in{from{opacity:0;transform:translateX(22px) scale(.97)}to{opacity:1;transform:translateX(0) scale(1)}}
+@media(max-width:650px){.floating-popups{left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));width:auto}.has-floating-export .floating-popups{bottom:calc(82px + env(safe-area-inset-bottom))}.setup-row-extended .setup-divider{display:none}.model-select{min-width:0;width:100%}}
