@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AudioLines, ArrowDownToLine, ArrowLeft, Check, ChevronDown, CircleHelp, FileAudio2, FileText, Gauge, GitHub, Headphones, Instagram, LockKeyhole, Pause, Play, Plus, PortfolioIcon, RotateCcw, Settings2, Sparkles, Upload, Volume2, X, XBrand } from './components/pika-ui-icons'
 import Dither from './components/Dither'
@@ -10,6 +10,7 @@ import { DEFAULT_WHISPER_MODEL, getWhisperModel, WHISPER_MODELS, type WhisperMod
 import { buildCues, formatTimestamp, serializeSrt, validateCues, type Settings, type Word } from './lib/srt'
 import { clearProjects, deleteProject, listProjects, saveProject, type SavedProject } from './lib/projects'
 import { MetalButton } from './components/metal-button'
+const DietCokeModal = lazy(() => import('./components/DietCokeModal'))
 import './project-ui.css'
 import './metal-button.css'
 import './motion.css'
@@ -43,6 +44,7 @@ function App({ onReady }: { onReady?: () => void }) {
   const [installPopupDismissed, setInstallPopupDismissed] = useState(() => {
     try { return window.sessionStorage.getItem('srt-sidecar-install-popup-dismissed') === '1' } catch { return false }
   })
+  const [dietCokeOpen, setDietCokeOpen] = useState(false)
   const [status, setStatus] = useState('Getting things ready')
   const [progress, setProgress] = useState(0)
   const [progressStage, setProgressStage] = useState<'model' | 'inference'>('model')
@@ -773,6 +775,7 @@ function App({ onReady }: { onReady?: () => void }) {
                   </MetalButton>
                 </div>
                 <MetalButton variant="steel" wrapperClassName="footer-book-wrap" className="metal-button-cta footer-book-button" type="button" aria-label="Book a 15 minute SRT Sidecar chat" onClick={() => void openCalBooking()}><Gauge size={13} /> Book a call</MetalButton>
+                <MetalButton variant="steel" wrapperClassName="footer-coke-wrap" className="metal-button-cta footer-coke-button" type="button" aria-label="Buy me a Diet Coke via UPI" onClick={() => setDietCokeOpen(true)}><span className="coke-dot" aria-hidden="true" /> Buy me a Diet Coke</MetalButton>
               </div>
             </div>
           </section>
@@ -780,6 +783,11 @@ function App({ onReady }: { onReady?: () => void }) {
         <div className="footer-bottom"><span>© 2026 SRT SIDECAR · SHIPPED BY <a href="https://aryanjohnsharma.github.io/" target="_blank" rel="noreferrer noopener">@aryanjohnsharma</a></span></div>
         <span className="footer-watermark" aria-hidden="true">SRT SIDECAR</span>
       </footer>
+      {dietCokeOpen && (
+        <Suspense fallback={null}>
+          <DietCokeModal open={dietCokeOpen} onClose={() => setDietCokeOpen(false)} theme={theme} />
+        </Suspense>
+      )}
       </div>
     </>
   )
