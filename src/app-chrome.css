@@ -78,3 +78,20 @@ html[data-theme="dark"] .ambient-layer{opacity:.18}
 .app-shell[data-theme="dark"] .floating-export-inner>span strong,.app-shell[data-theme="dark"] .bottom-count{color:#add8ff}
 .app-shell[data-theme="dark"] .metal-button-cta{color:#182126}
 .app-shell[data-theme="dark"] .error-note,.app-shell[data-theme="dark"] .validation-note,.app-shell[data-theme="dark"] .large-file-note,.app-shell[data-theme="dark"] .audio-missing{background:#332c24;border-color:#66543d;color:#f0d8aa}
+.app-shell[data-theme="dark"] .recent-heading h2,.app-shell[data-theme="dark"] .transcript-toolbar h3,.app-shell[data-theme="dark"] .cue-toolbar h3,.app-shell[data-theme="dark"] .timing-editor>strong,.app-shell[data-theme="dark"] .audio-file-name strong,.app-shell[data-theme="dark"] .settings-top strong,.app-shell[data-theme="dark"] .setting-control,.app-shell[data-theme="dark"] .example-cue{color:#edf0eb}
+.app-shell[data-theme="dark"] .recent-open small,.app-shell[data-theme="dark"] .transcript-toolbar span,.app-shell[data-theme="dark"] .cue-toolbar span,.app-shell[data-theme="dark"] .cue-count,.app-shell[data-theme="dark"] .editor-intro,.app-shell[data-theme="dark"] .timing-editor small,.app-shell[data-theme="dark"] .audio-file-name span,.app-shell[data-theme="dark"] .audio-time,.app-shell[data-theme="dark"] .settings-top div span,.app-shell[data-theme="dark"] .settings-bottom>div:first-child,.app-shell[data-theme="dark"] .project-rename,.app-shell[data-theme="dark"] .reset-button,.app-shell[data-theme="dark"] .more-cues{color:#b0b8c0}
+.app-shell[data-theme="dark"] .recent-action,.app-shell[data-theme="dark"] .recent-tools .text-button,.app-shell[data-theme="dark"] .sample-link span,.app-shell[data-theme="dark"] .drop-title span,.app-shell[data-theme="dark"] .back-link:hover{color:#7cc4ff}
+.app-shell[data-theme="dark"] .recent-open:hover,.app-shell[data-theme="dark"] .recent-action:hover{background:#293748}
+.app-shell[data-theme="dark"] .recent-project .icon-button{color:#b0b8c0}
+.app-shell[data-theme="dark"] .recent-project .icon-button:hover{background:#2d3844;color:#fff}
+.app-shell[data-theme="dark"] .settings-top,.app-shell[data-theme="dark"] .settings-example,.app-shell[data-theme="dark"] .settings-bottom,.app-shell[data-theme="dark"] .advanced-toggle,.app-shell[data-theme="dark"] .more-cues{border-color:#39434c}
+.app-shell[data-theme="dark"] .settings-icon{background:#26394b;color:#69b5ff}
+.app-shell[data-theme="dark"] .number-stepper input{color:#f1f5f9}
+.app-shell[data-theme="dark"] .number-stepper button{color:#d5dde5;border-color:#39434c}
+.app-shell[data-theme="dark"] .number-stepper button:hover{background:#293c52;color:#7cc4ff}
+.app-shell[data-theme="dark"] .advanced-toggle{color:#cfd6de}
+.app-shell[data-theme="dark"] .help-dot{border-color:#56626e;color:#b0b8c0}
+.app-shell[data-theme="dark"] .toggle-ui{background:#44505c}
+.app-shell[data-theme="dark"] .model-cache-status{background:#243a52;color:#8ecbff}
+.app-shell[data-theme="dark"] .success-note{background:#1d3247;border-color:#36597a;color:#bfe0ff}
+.app-shell[data-theme="dark"] .cue-row.cue-selected{box-shadow:inset 0 0 0 1px #52aeff}
